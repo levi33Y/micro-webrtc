@@ -1,20 +1,25 @@
 import {createBrowserRouter, RouterProvider,} from "react-router-dom";
 import {Offer} from "../page/offer";
 import {Answer} from "../page/answer";
-import {Main} from "../page/main";
+import {Entrance} from "../page/entrance";
 
 const router = createBrowserRouter([
     {
         path: "/",
-        element: <Main/>,
-    },
-    {
-        path: "/offer",
-        element: <Offer/>,
-    },
-    {
-        path: "/answer",
-        element: <Answer/>,
+        children: [
+            {
+                index: true,
+                element: <Entrance/>
+            },
+            {
+                path: "/offer",
+                element: <Offer/>,
+            },
+            {
+                path: "/answer",
+                element: <Answer/>,
+            },
+        ],
     },
     {
         path: "*",

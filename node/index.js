@@ -1,23 +1,18 @@
 import express from 'express';
-import expressWs from 'express-ws';
+import expressWebSocket from 'express-ws';
 
 const app = express();
-const { app: wsInstance } = expressWs(app); // 获取 express-ws 实例
-
-app.get('/',  (req, res, next) => {
-    res.send('Hello World!')
-})
+const wsInstance = expressWebSocket(app); // 获取 express-ws 实例
+const aws = wsInstance.getWss()
 
 app.ws('/ws', ws => {
-    ws.on('message', data => {
-        // 未做业务处理，收到消息后直接广播
-        wsInstance?.getWss().clients.forEach(server => {
+    ws.onmessage = data => {
+        console.log('消息：', data.data)
 
-            if (server !== ws) {
-                server.send(data);
-            }
+        aws.clients.forEach((client) =>  {
+            client.send(data.data);
         });
-    });
+    }
 });
 
 app.listen(3000)
