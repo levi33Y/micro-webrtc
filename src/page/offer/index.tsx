@@ -1,24 +1,22 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {send} from "vite";
+import {useCallback, useEffect, useRef, useState} from "react";
+import "webrtc-adapter"
+
 
 export const Offer = () => {
+    const localVideoRef = useRef<HTMLVideoElement>(null);
+
+    const socket = useRef<WebSocket>(new WebSocket('ws://localhost:3000/ws'))
+
+    const peer = useRef<RTCPeerConnection>(new RTCPeerConnection)
+
     const [searchValue, setSearchValue] = useState<string>("")
 
     const [loading, setLoading] = useState<boolean>(false)
 
-    const socket:WebSocket = useMemo(() => new WebSocket('ws://localhost:3000/ws'), []);
-
-    const peer:RTCPeerConnection = useMemo(()=>{
-        const PeerConnection = window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection;
-
-        return new PeerConnection();
-    },[]);
-
-    const localVideoRef = useRef<HTMLVideoElement>(null);
-
     const onLive = useCallback(async (sdp?: RTCSessionDescriptionInit) => {
         let stream: MediaStream;
 
+        // media
         try {
             stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
 
@@ -27,27 +25,21 @@ export const Offer = () => {
             return console.log("未检测到摄像器或麦克风");
         }
 
-        console.log(stream)
-
-        console.log(stream.getTracks())
-
+        // track
         stream.getTracks().forEach(track => {
-            console.log(track)
-
-            peer.addTrack(track, stream);
+            peer.current.addTrack(track, stream);
         });
 
-        const offer = await peer.createOffer();
-
-        await peer.setLocalDescription(offer);
-
-        socket.send(JSON.stringify(offer));
+        // offer
+        const offer = await peer.current.createOffer();
+        await peer.current.setLocalDescription(offer);
+        socket.current.send(JSON.stringify(offer));
     },[])
 
     const onSend = () => {
         if(!searchValue) return
 
-        socket.send(searchValue)
+        socket.current.send(searchValue)
     }
 
     useEffect(()=>{
@@ -55,30 +47,34 @@ export const Offer = () => {
         localVideoRef.current.onloadeddata = () => {
             localVideoRef.current.play();
         }
-    })
-    // socket
-    socket.onmessage = e => {
-        const { type, sdp, iceCandidate } = JSON.parse(e.data)
-        if (type === 'answer') {
-            peer.setRemoteDescription(new RTCSessionDescription({ type, sdp }));
-        } else if (type === 'answer_ice') {
-            peer.addIceCandidate(iceCandidate);
-        } else if (type === 'offer') {
-            onLive(new RTCSessionDescription({ type, sdp }));
-        } else if (type === 'offer_ice') {
-            peer.addIceCandidate(iceCandidate);
-        }
-    };
 
-    // RTC
-    peer.onicecandidate = e => {
-        if (e.candidate) {
-            socket.send(JSON.stringify({
-                type: "ice",
-                iceCandidate: e.candidate
-            }));
-        }
-    };
+        // socket
+        socket.current.onmessage = e => {
+            const {type, sdp, iceCandidate} = JSON.parse(e.data)
+
+            switch (type) {
+                case 'answer':
+                    peer.current.setRemoteDescription(new RTCSessionDescription({type, sdp}));
+                    break;
+                case 'ice':
+                    peer.current.addIceCandidate(iceCandidate);
+                    break;
+                default:
+                    console.log(e.data);
+                    break;
+            }
+        };
+
+        // RTC
+        peer.current.onicecandidate = e => {
+            if (e.candidate) {
+                socket.current.send(JSON.stringify({
+                    type: "ice",
+                    iceCandidate: e.candidate
+                }));
+            }
+        };
+    })
 
     return (
         <>

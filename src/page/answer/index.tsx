@@ -1,23 +1,32 @@
-import {useEffect, useMemo, useRef, useState} from "react";
-
+import {useEffect, useRef, useState} from "react";
+import "webrtc-adapter"
 export const Answer = () => {
+    const localVideoRef = useRef<HTMLVideoElement>(null);
+
+    const socket = useRef<WebSocket>(new WebSocket('ws://localhost:3000/ws'))
+
+    const peer = useRef<RTCPeerConnection>(new RTCPeerConnection)
+
     const [searchValue, setSearchValue] = useState<string>("")
 
-    const socket: WebSocket = useMemo(() => new WebSocket('ws://localhost:3000/ws'), []);
+    const [loading, setLoading] = useState<boolean>(false)
 
-    const peer: RTCPeerConnection = useMemo(() => {
-        const PeerConnection = window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection;
+    const [offerSdp, setOfferSdp] = useState<any>({})
 
-        return new PeerConnection();
-    }, []);
-
-    const localVideoRef = useRef<HTMLVideoElement>(null);
     const onView = async (sdp: RTCSessionDescriptionInit) => {
-        await peer.setRemoteDescription(sdp);
+        await peer.current.setRemoteDescription(sdp);
 
-        const answer = await peer.createAnswer();
+        const answer = await peer.current.createAnswer();
 
-        await peer.setLocalDescription(answer);
+        socket.current.send(JSON.stringify(answer));
+
+        await peer.current.setLocalDescription(answer);
+    }
+
+    const onSend = () => {
+        if (!searchValue) return
+
+        socket.current.send(searchValue)
     }
 
     useEffect(() => {
@@ -26,20 +35,15 @@ export const Answer = () => {
         }
 
         // socket
-        socket.onmessage = (e) => {
+        socket.current.onmessage = (e) => {
             const {type, sdp, iceCandidate} = JSON.parse(e.data)
 
-            console.log(type)
-
             switch (type) {
-                case 'answer':
-                    peer.setRemoteDescription(new RTCSessionDescription({type, sdp}));
-                    break;
                 case 'offer':
                     onView(new RTCSessionDescription({type, sdp}));
                     break;
                 case 'ice':
-                    peer.addIceCandidate(iceCandidate);
+                    peer.current.addIceCandidate(iceCandidate);
                     break;
                 default:
                     console.log(e.data);
@@ -48,19 +52,15 @@ export const Answer = () => {
         }
 
         // RTC
-        peer.ontrack = e => {
+        peer.current.ontrack = e => {
             if (e && e.streams) {
-                console.log(e.streams)
-
-                console.log(e.streams.at(0))
-
                 localVideoRef.current.srcObject = e.streams.at(0);
             }
         };
 
-        peer.onicecandidate = e => {
+        peer.current.onicecandidate = e => {
             if (e.candidate) {
-                socket.send(JSON.stringify({
+                socket.current.send(JSON.stringify({
                     type: `ice`,
                     iceCandidate: e.candidate
                 }));
@@ -84,6 +84,21 @@ export const Answer = () => {
                         <input value={searchValue} className="flex-1" placeholder="言論需要在60字內" type="text"
                                onChange={(e) => setSearchValue(e.target.value)}/>
                     </div>
+                    <button
+                        className="w-full h-[3rem] flex justify-center items-center
+             bg-gradient-to-r from-purple-400 to-indigo-500 rounded-md
+             transform transition duration-100 hover:scale-105 active:scale-95
+             "
+                        onClick={() => {
+                            if (!loading) {}
+                        }}
+                    >
+                        {loading ? (
+                            <span className="text-white font-bold animate-pulse">加载中...</span>
+                        ) : (
+                            <span className="text-white font-bold">观看直播</span>
+                        )}
+                    </button>
                     <div className="flex gap-1 justify-center items-center">
                         <button
                             className="w-full h-[3rem] flex justify-center items-center bg-gradient-to-r from-red-500
